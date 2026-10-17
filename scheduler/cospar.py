@@ -1,31 +1,42 @@
 import math
 from torch.optim.lr_scheduler import _LRScheduler
 
+"""
+CosPar (CosineAnnealingWarmPartialRestarts) 261018 コスパ(日本語読み)
+最後のサイクルのみ通常のコサインカーブ(0まで減衰)、
+それ以外のサイクルは指定した最低値(min_lr_rate)までの減衰に制限するリスタートスケジューラ
+デフォルトでは、中間サイクルを 1/3(0.3) まで減衰させる (ユーザー指定で0.0～1.0に調整可)
+"""
+
+# usage：
+# --lr_scheduler_type=scheduler.cospar.CosPar --lr_scheduler_args "min_lr_rate=0.5"
+# Note：Specify warmup_steps.
+# (0 disables it; values ≤ 1.0 are treated as a proportion, while values > 1.0 are treated as an absolute number of steps).
+# 備考：warmup_steps 指定 (0は無効、1.0以下は割合、1.0以上はstep数)
+
+
 class CosPar(_LRScheduler):
-    """
-    CosineAnnealingWarmPartialRestarts (CosPar) (260930) コスパ(日本語読み)
-    最後のサイクルのみ通常のコサインカーブ(0まで減衰)、
-    それ以外のサイクルは指定した最低値(min_lr_rate)までしか減衰させないリスタートスケジューラ
-    デフォルトでは、中間サイクルを1/3(0.3) まで減衰させる(ユーザー指定で0.0～1.0に調整可)
-    usage：
-    --lr_scheduler_type=scheduler.cospar.CosPar --lr_scheduler_args "min_lr_rate=0.5"
-    """
-    def __init__(
-        self, 
-        optimizer, 
-        num_warmup_steps: int= 0,       # デフォルト値
-        num_training_steps: int= 100,   # デフォルト値
-        num_cycles: int = 3,            # サイクル回数
-        min_lr_rate: float = 0.3,       # 最終サイクル以外での最低学習率の割合 (0.0 〜 1.0)
-        last_epoch: int = -1
-    ):
+
+    def __init__(self, optimizer, 
+                 num_warmup_steps: float = 0,    # ウォームアップ／デフォルト値：0
+                 num_training_steps: int = 100,  # 総ステップ数／デフォルト値：100
+                 num_cycles: int = 3,            # サイクル回数／デフォルト値：3
+                 min_lr_rate: float = 0.3,       # 最終サイクル以外での最低学習率 (0.0 〜 1.0)
+                 last_epoch: int = -1):
+
         self.num_warmup_steps = num_warmup_steps
         self.num_training_steps = num_training_steps
         self.num_cycles = num_cycles
         
         # 0.0〜1.0の範囲に制限クランプ (安全のため)
         self.min_lr_rate = max(0.0, min(1.0, min_lr_rate))
-        
+
+        # ウォームアップステップ数 (0は無効、1.0以下は割合、1.0超はステップ数)
+        if 0.0 < num_warmup_steps <= 1.0:
+            self.num_warmup_steps = int(num_training_steps * num_warmup_steps)
+        else:
+            self.num_warmup_steps = int(num_warmup_steps)
+
         super().__init__(optimizer, last_epoch)
 
     def get_lr(self):
